@@ -1,5 +1,6 @@
 import parkingData from "../data/parking.json";
 import spotsData from "../data/spot.json";
+import { ParkingItem } from "../utils/parkingService";
 
 interface ParkInfoProps {
   isOpen: boolean;
@@ -36,7 +37,7 @@ export function ParkInfo({ isOpen, onClose }: ParkInfoProps) {
         </div>
 
         <div className="flex flex-col gap-2 overflow-y-auto pr-1">
-          {parkingData.map((parking: any) => (
+          {(parkingData as ParkingItem[]).map((parking) => (
             <ParkingCard key={parking.id} parking={parking} />
           ))}
         </div>
@@ -45,9 +46,14 @@ export function ParkInfo({ isOpen, onClose }: ParkInfoProps) {
   );
 }
 
-function ParkingCard({ parking }: { parking: any }) {
-  const nearbySpots = parking.spot_key
-    ?.map((key: string) => spotsData.find((spot) => spot.id === key)?.name)
+function ParkingCard({ parking }: { parking: ParkingItem }) {
+  const spotKeys = Array.isArray(parking.spot_key)
+    ? parking.spot_key
+    : parking.spot_key
+      ? [parking.spot_key]
+      : [];
+  const nearbySpots = spotKeys
+    .map((key) => spotsData.find((spot) => spot.id === key)?.name)
     .filter(Boolean)
     .join("、");
 
