@@ -17,7 +17,7 @@ import intersections from "../data/intersection.json";
 import parkingData from "../data/parking.json";
 import spotsData from "../data/spot.json";
 import { fetchRoute, LatLngTuple } from "../utils/RouteService";
-import { getSpotById, getParkingForSpot } from "../utils/parkingService";
+import { getSpotById, getParkingForSpot, ParkingItem } from "../utils/parkingService";
 
 // Next.jsでLeafletのデフォルトマーカー画像が表示されない問題を解決
 delete (L.Icon.Default.prototype as { _getIconUrl?: unknown })._getIconUrl;
@@ -228,15 +228,8 @@ export default function MapComponent({
   };
 
   useEffect(() => {
-    // 目的地が選択されていない場合はルートをクリアして探索しない
-    if (!goalPosition) {
-      setRoutePositions([]);
-      setWalkingPositions([]);
-      setIsLoading(false);
-      setErrorMessage(null);
-      setRouteMessage(null);
-      return;
-    }
+    // 目的地が選択されていない場合は探索しない
+    if (!goalPosition) return;
 
     let ignore = false;
 
@@ -244,6 +237,9 @@ export default function MapComponent({
       if (!goalPosition) return;
       setIsLoading(true);
       setErrorMessage(null);
+      setRoutePositions([]);
+      setWalkingPositions([]);
+      setRouteMessage(null);
 
       const result = await fetchRoutes(startPosition, goalPosition, walkFrom, walkTo);
       if (ignore) return;
@@ -258,13 +254,20 @@ export default function MapComponent({
     };
   }, [startPosition, goalPosition, walkFrom, walkTo]);
 
+  // 目的地未選択時はルート関連の表示状態を空として扱う
+  const activeRoutePositions = goalPosition ? routePositions : [];
+  const activeWalkingPositions = goalPosition ? walkingPositions : [];
+  const activeIsLoading = goalPosition ? isLoading : false;
+  const activeErrorMessage = goalPosition ? errorMessage : null;
+  const activeRouteMessage = goalPosition ? routeMessage : null;
+
   return (
     <div className="map-wrapper">
       {/* スマホ最適化: 画面下部に配置するルート案内・目的地カード（上部メニューとの被りを解消） */}
       {spotId && (
         <div className="map-bottom-overlay">
           {/* ① ローディング表示 */}
-          {isLoading && (
+          {activeIsLoading && (
             <div className="map-glass-card map-loading-card">
               <svg
                 className="map-loading-spinner"
@@ -295,13 +298,13 @@ export default function MapComponent({
           )}
 
           {/* ② エラー時の警告表示 & 再試行ボタン */}
-          {!isLoading && errorMessage && (
+          {!activeIsLoading && activeErrorMessage && (
             <div className="map-glass-card map-error-card">
               <div className="map-error-content">
                 <span className="map-error-icon">⚠️</span>
                 <div>
                   <p className="map-error-title">ルート探索に失敗しました</p>
-                  <p className="map-error-msg">{errorMessage}</p>
+                  <p className="map-error-msg">{activeErrorMessage}</p>
                 </div>
               </div>
               <button
@@ -315,7 +318,7 @@ export default function MapComponent({
           )}
 
           {/* ③ ルート取得完了時の案内カード */}
-          {!isLoading && !errorMessage && selectedSpot && (
+          {!activeIsLoading && !activeErrorMessage && selectedSpot && (
             <div className="map-glass-card map-info-card">
               {/* カードヘッダー */}
               <div className="map-card-header">
@@ -353,7 +356,7 @@ export default function MapComponent({
                 <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
                   {targetParking.price && (
                     <span className="map-tag-chip">
-                      料金: {targetParking.price}円
+                      料金: {targetParking.price}
                     </span>
                   )}
                   {targetParking.capacity && (
@@ -397,7 +400,7 @@ export default function MapComponent({
               {/* フッター: ルート情報 */}
               <div className="map-card-footer">
                 <span className="map-footer-status">
-                  <span>🛣️</span> {routeMessage || "大通り優先ルートを案内中"}
+                  <span>🛣️</span> {activeRouteMessage || "大通り優先ルートを案内中"}
                 </span>
                 <span className="map-footer-note">初心者安心</span>
               </div>
@@ -415,8 +418,8 @@ export default function MapComponent({
         <MapViewUpdater
           start={startPosition}
           goal={goalPosition}
-          routePositions={routePositions}
-          walkingPositions={walkingPositions}
+          routePositions={activeRoutePositions}
+          walkingPositions={activeWalkingPositions}
           hasDestination={!!spotId}
         />
 
@@ -493,9 +496,9 @@ export default function MapComponent({
         )}
 
         {/* APIから座標データが取得できたら道路沿いのルートを描画 */}
-        {routePositions.length > 0 && (
+        {activeRoutePositions.length > 0 && (
           <Polyline
-            positions={routePositions}
+            positions={activeRoutePositions}
             pathOptions={{
               color: "#2563eb",
               weight: 6,
@@ -507,11 +510,11 @@ export default function MapComponent({
         )}
 
         {/* 駐車場から観光地までの徒歩ルート（縁取り付き水色の点線） */}
-        {walkingPositions.length > 0 && (
+        {activeWalkingPositions.length > 0 && (
         <>
           {/* 縁取り */}
           <Polyline
-            positions={walkingPositions}
+            positions={activeWalkingPositions}
             pathOptions={{
               color: "#4e1663",
               weight: 7,
@@ -524,7 +527,7 @@ export default function MapComponent({
 
           {/* 内側の水色の点線 */}
           <Polyline
-            positions={walkingPositions}
+            positions={activeWalkingPositions}
             pathOptions={{
               color: "#eb88fc",
               weight: 3,
@@ -558,7 +561,7 @@ export default function MapComponent({
         ))}
 
         {/* parking.json からその他の駐車場マーカーを描画（目的地選択時に周辺駐車場として表示） */}
-        {parkingData.map((p: any) => {
+        {(parkingData as ParkingItem[]).map((p) => {
           if (targetParking && p.id === targetParking.id) {
             return null;
           }
