@@ -25,6 +25,7 @@ export interface ParkingItem {
   name: string;
   lat: number;
   lng: number;
+  description?: string;
   price?: string;
   capacity?: string;
   twentyfour_h?: string;
